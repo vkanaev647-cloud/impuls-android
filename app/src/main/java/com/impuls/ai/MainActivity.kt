@@ -19,7 +19,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var input: EditText
     private lateinit var scroll: ScrollView
     private lateinit var tts: TextToSpeech
+
     private var recognizer: SpeechRecognizer? = null
+
+    private val prefs by lazy {
+        getSharedPreferences("impuls_memory", MODE_PRIVATE)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +43,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         title.setTextColor(Color.CYAN)
 
         messages = TextView(this)
-        messages.text = "ИМПУЛЬС: Привет! Я готов общаться голосом."
+        messages.text = "ИМПУЛЬС: Привет! Моя память включена."
         messages.textSize = 17f
         messages.setTextColor(Color.WHITE)
         messages.setPadding(10, 20, 10, 20)
@@ -80,11 +85,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val result = tts.setLanguage(Locale("ru", "RU"))
-            if (result == TextToSpeech.LANG_MISSING_DATA ||
-                result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                Toast.makeText(this, "Русский голос недоступен", Toast.LENGTH_LONG).show()
-            }
+            tts.language = Locale("ru", "RU")
         }
     }
 
@@ -168,7 +169,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun answer(text: String): String {
-        val msg = text.lowercase()
+        val msg = text.lowercase().trim()
+
+        if (msg.startsWith("запомни")) {
+            val fact = text
+                .replace(Regex("(?i)^запомни\\s*(что)?\\s*"), "")
+                .trim()
+                .trim(',', '.', ' ')
+
+            if (fact.isEmpty()) {
+                return "Скажи, что именно мне запомнить."
+            }
+
+            val oldMemory = prefs.getString("facts", "") ?: ""
+            val newMemory = if (oldMemory.isEmpty()) {
+                fact
+            } else {
+                "$oldMemory\n$fact"
+            }
+
+            prefs.edit().putString("facts", newMemory).apply()
+
+            return "Хорошо! Я сохранил это в своей памяти."
+        }
+
+        if (msg.contains("что ты помнишь") ||
+            msg.contains("покажи память") ||
+            msg.contains("моя память")) {
+
+            val memory = prefs.getString("facts", "") ?: ""
+
+            return if (memory.isEmpty()) {
+                "Пока моя память пуста. Скажи: запомни, что..."
+            } else {
+                "Вот что я помню:\n$memory"
+            }
+        }
+
+        if (msg.contains("забудь всё") ||
+            msg.contains("очисти память") ||
+            msg.contains("удали память")) {
+
+            prefs.edit().remove("facts").apply()
+            return "Хорошо. Сохранённые воспоминания удалены."
+        }
 
         return when {
             msg.contains("привет") ->
@@ -181,7 +225,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "Я ИМПУЛЬС, твой голосовой помощник."
 
             msg.contains("помощь") ->
-                "Я могу общаться и решать простые математические примеры."
+                "Я могу общаться, считать и запоминать информацию."
 
             msg.contains("спасибо") ->
                 "Всегда пожалуйста!"
